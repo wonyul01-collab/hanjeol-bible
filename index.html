@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>한절 — 한 화면에 한 절, 넘기며 읽는 성경</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=Noto+Serif+KR:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <!-- 위 막대: 지금 읽는 곳 + 읽기 방식 -->
+  <header class="top" id="top">
+    <button class="where" id="whereBtn" aria-label="책과 장 고르기">
+      <span id="whereText">불러오는 중</span>
+      <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <div class="modes" role="tablist" aria-label="읽기 방식">
+      <button role="tab" data-mode="seq" class="on">통독</button>
+      <button role="tab" data-mode="today">오늘</button>
+      <button role="tab" data-mode="random">무작위</button>
+    </div>
+  </header>
+
+  <!-- 화면 1: 넘겨 읽기 -->
+  <main class="view on" id="v-read">
+    <div class="stage" id="stage" tabindex="0" aria-label="성경 구절. 위로 넘기면 다음 구절"></div>
+    <div class="hint" id="hint">위로 넘기면 다음 절 · 두 번 누르면 마음</div>
+  </main>
+
+  <!-- 화면 2: 찾기 -->
+  <section class="view page" id="v-search">
+    <h1>찾기</h1>
+    <form id="searchForm" class="searchbar" autocomplete="off">
+      <input id="q" type="search" placeholder="낱말 또는 「요 3:16」처럼 장절" aria-label="찾을 낱말이나 장절">
+      <button class="btn primary" type="submit">찾기</button>
+    </form>
+    <p class="note" id="searchInfo">낱말을 넣으면 개역한글 31,103절 전체에서 찾습니다. 「시 23」「요한복음 3장 16절」처럼 쓰면 그 자리로 바로 갑니다.</p>
+    <ol class="results" id="results"></ol>
+  </section>
+
+  <!-- 화면 3: 저장 -->
+  <section class="view page" id="v-saved">
+    <h1>저장한 구절</h1>
+    <div class="seg" id="savedFilter">
+      <button data-f="all" class="on">전체</button><button data-f="heart">마음</button><button data-f="hl">형광펜</button><button data-f="note">메모</button>
+    </div>
+    <div class="row-between">
+      <div class="seg small" id="savedSort"><button data-s="bible" class="on">성경 순서</button><button data-s="recent">최근 순서</button></div>
+      <button class="btn" id="scrollSaved">이 목록 넘겨 보기</button>
+    </div>
+    <ol class="results" id="savedList"></ol>
+  </section>
+
+  <!-- 화면 4: 기록 -->
+  <section class="view page" id="v-log">
+    <h1>읽은 기록</h1>
+    <div class="stats" id="stats"></div>
+    <h2>성경 전체 진도</h2>
+    <div class="bar big"><i id="totalBar"></i></div>
+    <p class="note" id="totalText"></p>
+    <h2>책별 진도 <span class="muted">— 누르면 그 책의 처음 안 읽은 절로 갑니다</span></h2>
+    <ol class="books" id="bookProgress"></ol>
+  </section>
+
+  <!-- 화면 5: 설정 -->
+  <section class="view page" id="v-set">
+    <h1>설정</h1>
+    <div class="panel">
+      <h3>글씨 크기</h3>
+      <div class="seg" id="fontSeg"><button data-v="0">보통</button><button data-v="1">크게</button><button data-v="2">더 크게</button><button data-v="3">아주 크게</button></div>
+      <p class="preview" id="fontPreview">여호와는 나의 목자시니 내가 부족함이 없으리로다</p>
+    </div>
+    <div class="panel">
+      <h3>함께 보기</h3>
+      <label class="toggle"><input type="checkbox" id="optKjv"><span>영어 KJV를 아래에 함께 보기</span></label>
+      <label class="toggle"><input type="checkbox" id="optAuto"><span>듣기를 누르면 다음 절까지 이어서 읽기</span></label>
+      <div class="field"><span>읽어 주는 속도</span>
+        <div class="seg small" id="rateSeg"><button data-v="0.85">천천히</button><button data-v="1">보통</button><button data-v="1.2">빠르게</button></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>내 기록 지키기</h3>
+      <p class="note">로그인 없이 이 기기에만 저장됩니다. 휴대폰을 바꾸거나 앱을 지우기 전에 파일로 내보내 두세요. 업데이트로 기록이 사라지는 일은 없습니다.</p>
+      <div class="row"><button class="btn" id="exportBtn">기록 내보내기</button><label class="btn" for="importFile">파일에서 가져오기</label><button class="btn" id="pasteBtn">붙여 넣어 가져오기</button><input type="file" id="importFile" accept="application/json" hidden></div>
+    </div>
+    <div class="panel">
+      <h3>본문 오류 알리기</h3>
+      <p class="note">구절에 틀린 글자가 보이면 그 구절 화면의 「⋯ 더 보기 → 오류 알리기」를 누르세요. 신고 내용이 복사되어 바로 보낼 수 있습니다.</p>
+    </div>
+    <div class="panel">
+      <h3>한절의 약속</h3>
+      <ul class="promise">
+        <li><b>성경 읽기·듣기·찾기·저장은 영원히 무료</b>입니다. 결제 화면이 없습니다.</li>
+        <li><b>광고가 없습니다.</b> 말씀 중간에 다른 화면이 끼어들지 않습니다.</li>
+        <li><b>가입·로그인이 없습니다.</b> 별점 요청 창도 띄우지 않습니다.</li>
+        <li><b>본문은 사람이 만든 공인 번역 그대로</b>입니다. 컴퓨터가 지어낸 해설을 말씀처럼 보이게 하지 않습니다.</li>
+        <li>인터넷이 끊겨도 한 번 연 뒤에는 그대로 읽을 수 있습니다.</li>
+      </ul>
+      <p class="note">본문: 개역한글(1961, 저작권 보호기간 만료) · King James Version(퍼블릭 도메인)</p>
+    </div>
+    <div class="panel danger">
+      <h3>처음부터 다시</h3>
+      <p class="note">읽은 기록만 지웁니다. 마음·형광펜·메모는 남습니다.</p>
+      <button class="btn" id="resetRead">읽은 기록 지우기</button>
+    </div>
+  </section>
+
+  <!-- 아래 탭 -->
+  <nav class="tabs" id="tabs" aria-label="화면">
+    <button data-v="read" class="on"><svg viewBox="0 0 24 24"><path d="M4 5h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-2 1"/></svg>읽기</button>
+    <button data-v="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>찾기</button>
+    <button data-v="saved"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>저장</button>
+    <button data-v="log"><svg viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>기록</button>
+    <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>설정</button>
+  </nav>
+
+  <!-- 아래에서 올라오는 판 -->
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="x" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="loading" id="loading"><div><b>한절</b><p id="loadingText">성경 본문을 불러오는 중입니다</p><div class="bar"><i id="loadBar"></i></div></div></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
