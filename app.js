@@ -317,10 +317,12 @@ function openMore() {
     <button data-m="chapter">${ICON.book}${gc[g] + 1}장 전체 보기</button>
     <button data-m="copy">${ICON.copy}구절 글로 복사</button>
     <button data-m="share">${ICON.share}이미지 카드로 보내기</button>
+    <button data-m="send">${ICON.share}부모님께 한절 보내기</button>
     <button data-m="report">${ICON.flag}본문 오류 알리기</button></div>`, body => {
     body.onclick = e => {
       const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
       if (m === 'chapter') { openChapter(g); return; }
+      if (m === 'send') { sendApp(); return; }
       closeSheet();
       if (m === 'copy') copy(`${text(g)}\n— ${ref(g)} (개역한글)`, '구절을 복사했습니다');
       if (m === 'share') shareCard(g);
@@ -637,6 +639,65 @@ if (NATIVE && P.LocalNotifications) P.LocalNotifications.addListener('localNotif
   if (g != null && BIBLE) { show('read'); setMode('seq', g); }
 });
 
+/* ---------- 보내기·선물 받기·아이콘 만들기 ---------- */
+const SITE = 'https://wonyul01-collab.github.io/hanjeol-bible/';
+// Korean subject particle: 큰아들 → 큰아들이, 철수 → 철수가
+const iga = n => { const c = n.charCodeAt(n.length - 1); return n + ((c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '이' : '가'); };
+const UA = navigator.userAgent;
+const IN_KAKAO = /KAKAOTALK/i.test(UA), IS_IOS = /iPhone|iPad|iPod/i.test(UA), IS_ANDROID = /Android/i.test(UA);
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => toast('홈 화면에 한절 아이콘을 만들었습니다'));
+
+async function sendApp() {
+  const g = curG() ?? todayVerse();
+  sheet('부모님께 한절 보내기', `<p class="note">받으시는 분 화면에 「<b id="fromPreview">○○</b> 보내 드린 말씀입니다」라고 나옵니다.</p>
+    <input id="fromName" class="searchbar-input" style="width:100%;font-size:17px;padding:12px;border-radius:10px;background:var(--input);border:1px solid var(--line);color:var(--text)" placeholder="보내는 사람 (예: 큰아들, 막내딸)" maxlength="12" value="${esc(S.set.fromName || '')}">
+    <p class="note">함께 보낼 말씀: <b>${esc(ref(g))}</b></p>
+    <div class="row"><button class="btn primary" id="doSend">카톡으로 보내기</button><button class="btn" id="doCopy">링크 복사</button></div>`, el => {
+    const inp = $('#fromName', el), pv = $('#fromPreview', el);
+    const upd = () => { pv.textContent = inp.value.trim() ? iga(inp.value.trim()) : '사랑하는 분이'; }; upd(); inp.oninput = upd;
+    const link = () => {
+      const name = inp.value.trim(); S.set.fromName = name; save();
+      const q = new URLSearchParams({ v: `${gb[g] + 1}-${gc[g] + 1}-${gv[g] + 1}` }); if (name) q.set('from', name);
+      return `${SITE}?${q}`;
+    };
+    const msg = () => `${inp.value.trim() ? iga(inp.value.trim()) + ' ' : ''}보내 드리는 오늘의 말씀이에요.\n「${text(g)}」 — ${ref(g)}\n\n누르면 바로 열려요. 큰 글씨로 한 절씩 넘겨 보세요(무료·가입 없음).`;
+    $('#doSend', el).onclick = async () => {
+      const url = link();
+      try { if (NATIVE) { await P.Share.share({ title: '한절 — 오늘의 말씀', text: msg(), url, dialogTitle: '부모님께 보내기' }); return; }
+        if (navigator.share) { await navigator.share({ title: '한절 — 오늘의 말씀', text: msg(), url }); return; } } catch (e) { if (/abort|cancel/i.test(String(e && (e.name || e.message)))) return; }
+      copy(`${msg()}\n${url}`, '보낼 글과 링크를 복사했습니다. 카톡 대화방에 붙여 넣으세요');
+    };
+    $('#doCopy', el).onclick = () => copy(`${msg()}\n${link()}`, '보낼 글과 링크를 복사했습니다. 카톡 대화방에 붙여 넣으세요');
+  });
+}
+
+async function installApp() {
+  if (STANDALONE || NATIVE) { toast('이미 앱으로 쓰고 계십니다'); return; }
+  if (IN_KAKAO) {
+    if (IS_ANDROID) { location.href = 'intent://' + location.href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end'; return; }
+    sheet('사파리로 열어 주세요', `<ol class="steps"><li>오른쪽 아래 <b>⋯ 또는 공유 단추</b>를 누릅니다</li><li><b>「Safari로 열기」</b>를 누릅니다</li><li>열린 화면에서 다시 이 단추를 누릅니다</li></ol>`);
+    return;
+  }
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null; if (r && r.outcome === 'accepted') toast('홈 화면에 한절 아이콘을 만들었습니다'); return; }
+  if (IS_IOS) { sheet('아이폰 홈 화면에 아이콘 만들기', `<ol class="steps"><li>화면 아래 <b>공유 단추(네모에 위쪽 화살표)</b>를 누릅니다</li><li>아래로 내려 <b>「홈 화면에 추가」</b>를 누릅니다</li><li>오른쪽 위 <b>「추가」</b>를 누르면 끝입니다</li></ol>`); return; }
+  sheet('홈 화면에 아이콘 만들기', `<ol class="steps"><li>오른쪽 위 <b>⋮ (점 세 개)</b>를 누릅니다</li><li><b>「홈 화면에 추가」</b> 또는 <b>「앱 설치」</b>를 누릅니다</li><li><b>「추가」</b>를 누르면 끝입니다</li></ol>`);
+}
+
+function showGift(fromName, g) {
+  if (S.set.font < 2) { S.set.font = 2; applyFont(); save(); } // 어르신 기본: 더 크게
+  $('#giftFrom').textContent = `${fromName ? iga(fromName) : '사랑하는 분이'} 보내 드린 말씀입니다`;
+  $('#giftVerse').textContent = text(g); $('#giftRef').textContent = ref(g);
+  $('#giftInstall').hidden = STANDALONE || NATIVE;
+  $('#gift').hidden = false;
+  $('#giftRead').onclick = () => { $('#gift').hidden = true; setMode('seq', g); };
+  $('#giftInstall').onclick = installApp;
+}
+$('#sendApp').onclick = sendApp;
+$('#installApp').onclick = installApp;
+
 /* ---------- 알림 문구 ---------- */
 let toastT = 0;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); }
@@ -659,7 +720,11 @@ async function boot() {
   $('#loading').classList.add('gone');
   // deep link: #v23-49-15 = book 23 (1-based), chapter 49, verse 15
   const dl = location.hash.match(/^#v(\d{1,2})-(\d{1,3})-(\d{1,3})$/);
-  if (dl && BIBLE.text[dl[1] - 1] && BIBLE.text[dl[1] - 1][dl[2] - 1] && dl[3] <= chLen(dl[1] - 1, dl[2] - 1)) setMode('seq', gOf(dl[1] - 1, dl[2] - 1, dl[3] - 1));
+  // gift link: ?v=23-49-15&from=큰아들
+  const qp = new URLSearchParams(location.search), qv = (qp.get('v') || '').match(/^(\d{1,2})-(\d{1,3})-(\d{1,3})$/);
+  const okRef = m => m && BIBLE.text[m[1] - 1] && BIBLE.text[m[1] - 1][m[2] - 1] && +m[3] >= 1 && +m[3] <= chLen(m[1] - 1, m[2] - 1);
+  if (okRef(qv)) { const g = gOf(qv[1] - 1, qv[2] - 1, qv[3] - 1); setMode('seq', g); showGift((qp.get('from') || '').slice(0, 12), g); }
+  else if (okRef(dl)) setMode('seq', gOf(dl[1] - 1, dl[2] - 1, dl[3] - 1));
   else setMode(S.mode === 'saved' ? 'seq' : S.mode);
   stage.focus({ preventScroll: true });
 }

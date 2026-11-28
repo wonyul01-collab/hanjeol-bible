@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
 <title>한절 — 한 화면에 한 절, 넘기며 읽는 성경</title>
+<meta name="description" content="광고·가입·결제 없는 무료 성경. 한 화면에 한 절씩 넘기며 읽고, 듣고, 부모님께 보내세요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="한절">
+<meta property="og:title" content="한절 — 오늘, 부모님께 보내 드릴 말씀 한 절">
+<meta property="og:description" content="누르면 바로 열리는 무료 성경. 큰 글씨로 한 절씩 넘기며 읽고 들을 수 있어요.">
+<meta property="og:image" content="https://wonyul01-collab.github.io/hanjeol-bible/og.jpg">
+<meta property="og:url" content="https://wonyul01-collab.github.io/hanjeol-bible/">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=Noto+Serif+KR:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
@@ -71,6 +79,11 @@
   <section class="view page" id="v-set">
     <h1>설정</h1>
     <div class="panel">
+      <h3>부모님께 한절 보내기</h3>
+      <p class="note">보내 드리면 받으신 분은 누르기만 하면 큰 글씨로 바로 말씀을 보실 수 있습니다.</p>
+      <div class="row"><button class="btn primary" id="sendApp">카톡으로 보내기</button><button class="btn" id="installApp">이 휴대폰에 아이콘 만들기</button></div>
+    </div>
+    <div class="panel">
       <h3>글씨 크기</h3>
       <div class="seg" id="fontSeg"><button data-v="0">보통</button><button data-v="1">크게</button><button data-v="2">더 크게</button><button data-v="3">아주 크게</button></div>
       <p class="preview" id="fontPreview">여호와는 나의 목자시니 내가 부족함이 없으리로다</p>
@@ -132,6 +145,17 @@
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="x" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="sheet-body" id="sheetBody"></div>
+  </div>
+  <!-- 선물로 받은 사람의 첫 화면 -->
+  <div class="gift" id="gift" hidden>
+    <div class="gift-in">
+      <p class="gift-from" id="giftFrom">사랑하는 분이 보내 드린 말씀입니다</p>
+      <p class="gift-verse" id="giftVerse"></p>
+      <p class="gift-ref" id="giftRef"></p>
+      <button class="btn primary big" id="giftRead">말씀 이어서 보기</button>
+      <button class="btn big" id="giftInstall">휴대폰 화면에 한절 아이콘 만들기</button>
+      <p class="note">돈 들지 않고, 가입도 광고도 없습니다. 위로 밀면 다음 말씀이 나옵니다.</p>
+    </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
   <div class="loading" id="loading"><div><b>한절</b><p id="loadingText">성경 본문을 불러오는 중입니다</p><div class="bar"><i id="loadBar"></i></div></div></div>

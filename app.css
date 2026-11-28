@@ -204,3 +204,15 @@ textarea { width: 100%; min-height: 140px; line-height: 1.6; resize: vertical; }
 
 @media (min-width: 561px) { .slide { padding-left: 40px; } }
 @media (max-height: 640px) { .rail { gap: 8px; bottom: 70px; } .rail button i { width: 40px; height: 40px; } }
+
+/* 선물로 받은 사람의 첫 화면 — 큰 글씨, 단추 두 개 */
+.gift { position: absolute; inset: 0; z-index: 35; background: var(--bg); display: flex; align-items: center; justify-content: center;
+  padding: 28px 22px calc(28px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.gift[hidden] { display: none; }
+.gift-in { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; }
+.gift-from { font-size: 22px; font-weight: 800; color: var(--warn); margin: 0; line-height: 1.5; }
+.gift-verse { font-size: 31px; font-weight: 800; line-height: 1.6; margin: 8px 0 0; color: #f5c84c; }
+.gift-ref { font-size: 18px; font-weight: 700; color: var(--accent); margin: 0 0 10px; }
+.btn.big { width: 100%; font-size: 19px; padding: 16px 18px; border-radius: 14px; }
+.steps { margin: 6px 0 0; padding-left: 22px; font-size: 18px; line-height: 1.9; }
+.steps b { color: var(--warn); }
