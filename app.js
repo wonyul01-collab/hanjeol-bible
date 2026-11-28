@@ -3,6 +3,9 @@
  */
 'use strict';
 (() => {
+// Capacitor (Galaxy app) bridge — absent on the web, where everything falls back to browser APIs
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const P = (window.Capacitor && window.Capacitor.Plugins) || {};
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,8 +72,8 @@ async function fetchJSON(url, onProgress) {
 /* ---------- 읽기 흐름(피드) ---------- */
 let randomList = [], savedList = [];
 let k = 0; // 지금 흐름 안의 자리
-function todayVerse() {
-  const d = new Date(); const n = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) + d.getFullYear() * 7;
+function todayVerse(d = new Date()) {
+  const n = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) + d.getFullYear() * 7;
   const [b, c, v] = TODAY[n % TODAY.length];
   return gOf(b, c - 1, v - 1);
 }
@@ -360,20 +363,32 @@ let speaking = false, voice = null;
 function pickVoice() { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /ko/i.test(v.lang) && /Google|Natural|Neural|Yuna|SunHi/i.test(v.name)) || vs.find(v => /ko/i.test(v.lang)) || null; }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function toggleSpeak() {
-  if (!('speechSynthesis' in window)) { toast('이 기기는 읽어 주기를 지원하지 않습니다'); return; }
+  if (!NATIVE && !('speechSynthesis' in window)) { toast('이 기기는 읽어 주기를 지원하지 않습니다'); return; }
   if (speaking) { stopSpeak(); toast('듣기를 멈췄습니다'); return; }
   speaking = true; speakCur();
-  if (!voice) toast('한국어 목소리가 없으면 기기 설정에서 한국어 음성을 내려받아 주세요');
+  if (!NATIVE && !voice) toast('한국어 목소리가 없으면 기기 설정에서 한국어 음성을 내려받아 주세요');
 }
+let speakSeq = 0;
 function speakCur() {
   const g = curG(); if (g == null) { stopSpeak(); return; }
+  if (NATIVE) { // Galaxy: Android TTS engine (Samsung/Google Korean voice)
+    const my = ++speakSeq;
+    P.TextToSpeech.stop().catch(() => {}).then(() => P.TextToSpeech.speak({ text: text(g), lang: 'ko-KR', rate: +S.set.rate || 1, category: 'playback' }))
+      .then(() => { if (!speaking || my !== speakSeq) return; if (S.set.auto && slides[2]) go(1); else stopSpeak(); })
+      .catch(() => { if (my === speakSeq) { stopSpeak(); toast('기기 설정 > 일반 > 텍스트 음성 변환에서 한국어를 켜 주세요'); } });
+    updateRail(g); return;
+  }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text(g));
   u.lang = 'ko-KR'; if (voice) u.voice = voice; u.rate = +S.set.rate || 1;
   u.onend = () => { if (!speaking) return; if (S.set.auto) { if (slides[2]) go(1); else stopSpeak(); } else stopSpeak(); };
   speechSynthesis.speak(u); updateRail(g);
 }
-function stopSpeak() { speaking = false; try { speechSynthesis.cancel(); } catch (e) {} if (BIBLE) updateRail(curG()); }
+function stopSpeak() {
+  speaking = false; speakSeq++;
+  if (NATIVE) P.TextToSpeech.stop().catch(() => {}); else try { speechSynthesis.cancel(); } catch (e) {}
+  if (BIBLE) updateRail(curG());
+}
 
 /* ---------- 이미지 카드 공유 ---------- */
 async function shareCard(g) {
@@ -405,6 +420,16 @@ async function shareCard(g) {
   x.font = '600 28px "Noto Sans KR", sans-serif'; x.fillStyle = '#8b93a7'; x.fillText('개역한글 · 한절 — 넘기며 읽는 성경', pad, 1170);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const file = new File([blob], `hanjeol_${shortRef(g).replace(/[\s:]/g, '_')}.png`, { type: 'image/png' });
+  if (NATIVE) { // Galaxy: write to cache and open the Android share sheet (KakaoTalk etc.)
+    try {
+      const data = cv.toDataURL('image/png').split(',')[1];
+      const name = `card_${gb[g]}_${gc[g]}_${gv[g]}.png`;
+      await P.Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+      const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
+      await P.Share.share({ title: ref(g), text: `${body}\n— ${ref(g)}`, files: [uri], dialogTitle: '말씀 카드 보내기' });
+      return;
+    } catch (e) { if (/cancel/i.test(String(e && e.message))) return; }
+  }
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${body}\n— ${ref(g)}` }); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
@@ -529,7 +554,12 @@ function drawSet() {
   $$('#fontSeg button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.set.font));
   $$('#rateSeg button').forEach(b => b.classList.toggle('on', +b.dataset.v === +S.set.rate));
   $('#optKjv').checked = S.set.kjv; $('#optAuto').checked = S.set.auto;
+  $('#notifyPanel').hidden = !NATIVE;
+  $('#optNotify').checked = !!S.set.notify;
+  $$('#notifySeg button').forEach(b => b.classList.toggle('on', b.dataset.v === (S.set.notifyAt || '07:00')));
 }
+$('#optNotify').onchange = e => setNotify(e.target.checked);
+$('#notifySeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.set.notifyAt = b.dataset.v; drawSet(); save(); if (S.set.notify) setNotify(true); };
 $('#fontSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.set.font = +b.dataset.v; applyFont(); drawSet(); save(); };
 $('#rateSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.set.rate = +b.dataset.v; drawSet(); save(); };
 $('#optAuto').onchange = e => { S.set.auto = e.target.checked; save(); };
@@ -544,7 +574,17 @@ $('#exportBtn').onclick = () => {
   sheet('기록 내보내기', `<p class="note">아래 단추로 파일을 받거나, 글을 복사해 메모장·카톡 「나와의 채팅」에 붙여 두세요. 새 기기에서는 「기록 가져오기」로 그 파일을 고르면 됩니다.</p>
     <div class="row"><button class="btn primary" id="bkFile">파일로 받기</button><button class="btn" id="bkCopy">글로 복사</button></div>
     <p class="note">저장한 구절 ${Object.keys(S.saved).length}개 · 기록한 날 ${Object.keys(S.days).length}일 · 크기 ${(json.length / 1024).toFixed(0)}KB</p>`, body => {
-    $('#bkFile', body).onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `hanjeol_backup_${dayKey()}.json`; a.click(); toast('파일 받기를 눌렀습니다. 안 받아지면 「글로 복사」를 쓰세요'); };
+    $('#bkFile', body).onclick = async () => {
+      if (NATIVE) {
+        try {
+          const name = `hanjeol_backup_${dayKey()}.json`;
+          await P.Filesystem.writeFile({ path: name, data: json, directory: 'CACHE', encoding: 'utf8' });
+          const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
+          await P.Share.share({ title: '한절 기록', files: [uri], dialogTitle: '기록 파일 보관하기(카톡 나와의 채팅·드라이브)' });
+        } catch (e) { toast('공유를 닫았습니다. 「글로 복사」도 쓸 수 있습니다'); }
+        return;
+      }
+      const a = document.createElement('a'); a.href = url; a.download = `hanjeol_backup_${dayKey()}.json`; a.click(); toast('파일 받기를 눌렀습니다. 안 받아지면 「글로 복사」를 쓰세요'); };
     $('#bkCopy', body).onclick = () => copy(json, '기록을 글로 복사했습니다. 안전한 곳에 붙여 두세요');
   });
 };
@@ -566,6 +606,37 @@ $('#resetRead').onclick = () => {
   readBits.fill(0); S.days = {}; S.seqPos = 0; saveNow(); b.dataset.sure = ''; b.textContent = '읽은 기록 지우기'; toast('읽은 기록을 지웠습니다');
 };
 
+/* ---------- 매일 아침 말씀 알림 (갤럭시 앱 전용) ---------- */
+async function scheduleDaily() {
+  if (!NATIVE || !P.LocalNotifications) return;
+  const LN = P.LocalNotifications;
+  try {
+    const pend = await LN.getPending(); if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
+    if (!S.set.notify) return;
+    const [hh, mm] = (S.set.notifyAt || '07:00').split(':').map(Number);
+    const list = [];
+    for (let i = 0; i < 30; i++) { // each day its own verse, refreshed whenever the app opens
+      const d = new Date(); d.setDate(d.getDate() + i); d.setHours(hh, mm, 0, 0);
+      if (d <= new Date()) continue;
+      const g = todayVerse(d);
+      list.push({ id: 1000 + i, title: `오늘의 말씀 · ${ref(g)}`, body: text(g), largeBody: text(g), schedule: { at: d, allowWhileIdle: true }, extra: { g } });
+    }
+    await LN.schedule({ notifications: list });
+  } catch (e) { console.warn('notify', e); }
+}
+async function setNotify(on) {
+  if (on && NATIVE) {
+    const p = await P.LocalNotifications.requestPermissions().catch(() => ({ display: 'denied' }));
+    if (p.display !== 'granted') { toast('휴대폰 설정 > 알림에서 한절 알림을 허용해 주세요'); S.set.notify = false; drawSet(); save(); return; }
+  }
+  S.set.notify = on; save(); await scheduleDaily();
+  toast(on ? `매일 ${S.set.notifyAt || '07:00'}에 오늘의 말씀을 보내 드립니다` : '말씀 알림을 껐습니다');
+}
+if (NATIVE && P.LocalNotifications) P.LocalNotifications.addListener('localNotificationActionPerformed', a => {
+  const g = a && a.notification && a.notification.extra && a.notification.extra.g;
+  if (g != null && BIBLE) { show('read'); setMode('seq', g); }
+});
+
 /* ---------- 알림 문구 ---------- */
 let toastT = 0;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); }
@@ -582,6 +653,7 @@ async function boot() {
     $('#loading > div').appendChild(b); return;
   }
   index();
+  scheduleDaily();
   if (ABBR.length !== 66 || BIBLE.books.length !== 66) console.warn('book table mismatch');
   if (S.set.kjv) fetchJSON('data/kjv.json').then(d => { KJV = d; render(); }).catch(() => {});
   $('#loading').classList.add('gone');
