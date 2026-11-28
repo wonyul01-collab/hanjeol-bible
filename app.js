@@ -585,7 +585,10 @@ async function boot() {
   if (ABBR.length !== 66 || BIBLE.books.length !== 66) console.warn('book table mismatch');
   if (S.set.kjv) fetchJSON('data/kjv.json').then(d => { KJV = d; render(); }).catch(() => {});
   $('#loading').classList.add('gone');
-  setMode(S.mode === 'saved' ? 'seq' : S.mode);
+  // deep link: #v23-49-15 = book 23 (1-based), chapter 49, verse 15
+  const dl = location.hash.match(/^#v(\d{1,2})-(\d{1,3})-(\d{1,3})$/);
+  if (dl && BIBLE.text[dl[1] - 1] && BIBLE.text[dl[1] - 1][dl[2] - 1] && dl[3] <= chLen(dl[1] - 1, dl[2] - 1)) setMode('seq', gOf(dl[1] - 1, dl[2] - 1, dl[3] - 1));
+  else setMode(S.mode === 'saved' ? 'seq' : S.mode);
   stage.focus({ preventScroll: true });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && BIBLE) saveNow(); });
